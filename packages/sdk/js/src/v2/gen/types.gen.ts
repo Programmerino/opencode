@@ -3548,6 +3548,46 @@ export type PartUpdateResponses = {
 
 export type PartUpdateResponse = PartUpdateResponses[keyof PartUpdateResponses]
 
+export type SessionCancelData = {
+  body?: never
+  path: {
+    /**
+     * Session ID
+     */
+    sessionID: string
+    /**
+     * Message ID
+     */
+    messageID: string
+  }
+  query?: {
+    directory?: string
+  }
+  url: "/session/{sessionID}/message/{messageID}/cancel"
+}
+
+export type SessionCancelErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * Not found
+   */
+  404: NotFoundError
+}
+
+export type SessionCancelError = SessionCancelErrors[keyof SessionCancelErrors]
+
+export type SessionCancelResponses = {
+  /**
+   * Whether the message was successfully cancelled
+   */
+  200: boolean
+}
+
+export type SessionCancelResponse = SessionCancelResponses[keyof SessionCancelResponses]
+
 export type SessionPromptAsyncData = {
   body?: {
     messageID?: string

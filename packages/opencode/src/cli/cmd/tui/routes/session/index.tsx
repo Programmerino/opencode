@@ -54,7 +54,7 @@ import { parsePatch } from "diff"
 import { useDialog } from "../../ui/dialog"
 import { TodoItem } from "../../component/todo-item"
 import { DialogMessage } from "./dialog-message"
-import type { PromptInfo } from "../../component/prompt/history"
+import { extractPromptInfo, type PromptInfo } from "../../component/prompt/history"
 import { DialogConfirm } from "@tui/ui/dialog-confirm"
 import { DialogTimeline } from "./dialog-timeline"
 import { DialogForkFromTimeline } from "./dialog-fork-from-timeline"
@@ -450,6 +450,23 @@ export function Session() {
         name: "undo",
       },
       onSelect: async (dialog) => {
+        // If there's a queued message, cancel it instead of aborting
+        const p = pending()
+        if (p) {
+          const queued = messages().findLast((x) => x.role === "user" && x.id > p)
+          if (queued) {
+            prompt.set(extractPromptInfo(sync.data.part[queued.id] ?? []))
+            await sdk.client.session
+              .cancel({
+                sessionID: route.sessionID,
+                messageID: queued.id,
+              })
+              .catch(() => {})
+            dialog.clear()
+            return
+          }
+        }
+
         const status = sync.data.session_status?.[route.sessionID]
         if (status?.type !== "idle") await sdk.client.session.abort({ sessionID: route.sessionID }).catch(() => {})
         const revert = session()?.revert?.messageID
@@ -463,19 +480,7 @@ export function Session() {
           .then(() => {
             toBottom()
           })
-        const parts = sync.data.part[message.id]
-        prompt.set(
-          parts.reduce(
-            (agg, part) => {
-              if (part.type === "text") {
-                if (!part.synthetic) agg.input += part.text
-              }
-              if (part.type === "file") agg.parts.push(part)
-              return agg
-            },
-            { input: "", parts: [] as PromptInfo["parts"] },
-          ),
-        )
+        prompt.set(extractPromptInfo(sync.data.part[message.id] ?? []))
         dialog.clear()
       },
     },

@@ -61,6 +61,7 @@ export namespace SessionPrompt {
         {
           abort: AbortController
           callbacks: {
+            messageID?: string
             resolve(input: MessageV2.WithParts): void
             reject(reason?: any): void
           }[]
@@ -174,7 +175,7 @@ export namespace SessionPrompt {
       return message
     }
 
-    return loop({ sessionID: input.sessionID })
+    return loop({ sessionID: input.sessionID, messageID: message.info.id })
   })
 
   export async function resolvePromptParts(template: string): Promise<PromptInput["parts"]> {
@@ -260,9 +261,31 @@ export namespace SessionPrompt {
     return
   }
 
+  // NOTE: splicing the callback without rejecting its promise is intentional.
+  // See a458413 — rejecting queued promises caused unhandled errors. The
+  // orphaned promise from the HTTP stream is cleaned up by client disconnect.
+  export async function cancelQueued(sessionID: string, messageID: string) {
+    const s = state()
+    const match = s[sessionID]
+    if (!match) return false
+
+    const index = match.callbacks.findIndex((cb) => cb.messageID === messageID)
+    if (index === -1) return false
+
+    match.callbacks.splice(index, 1)
+
+    for (const part of await MessageV2.parts(messageID)) {
+      await Session.removePart({ sessionID, messageID, partID: part.id })
+    }
+    await Session.removeMessage({ sessionID, messageID })
+
+    return true
+  }
+
   export const LoopInput = z.object({
     sessionID: Identifier.schema("session"),
     resume_existing: z.boolean().optional(),
+    messageID: z.string().optional(),
   })
   export const loop = fn(LoopInput, async (input) => {
     const { sessionID, resume_existing } = input
@@ -271,7 +294,7 @@ export namespace SessionPrompt {
     if (!abort) {
       return new Promise<MessageV2.WithParts>((resolve, reject) => {
         const callbacks = state()[sessionID].callbacks
-        callbacks.push({ resolve, reject })
+        callbacks.push({ messageID: input.messageID, resolve, reject })
       })
     }
 

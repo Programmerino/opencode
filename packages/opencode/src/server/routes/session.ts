@@ -695,6 +695,37 @@ export const SessionRoutes = lazy(() =>
       },
     )
     .post(
+      "/:sessionID/message/:messageID/cancel",
+      describeRoute({
+        summary: "Cancel queued message",
+        description: "Cancel a queued message that hasn't been processed yet, removing it from the session.",
+        operationId: "session.cancel",
+        responses: {
+          200: {
+            description: "Whether the message was successfully cancelled",
+            content: {
+              "application/json": {
+                schema: resolver(z.boolean()),
+              },
+            },
+          },
+          ...errors(400, 404),
+        },
+      }),
+      validator(
+        "param",
+        z.object({
+          sessionID: z.string().meta({ description: "Session ID" }),
+          messageID: z.string().meta({ description: "Message ID" }),
+        }),
+      ),
+      async (c) => {
+        const params = c.req.valid("param")
+        const result = await SessionPrompt.cancelQueued(params.sessionID, params.messageID)
+        return c.json(result)
+      },
+    )
+    .post(
       "/:sessionID/message",
       describeRoute({
         summary: "Send message",
